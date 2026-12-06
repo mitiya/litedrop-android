@@ -1,5 +1,7 @@
 # LiteDrop для Android
 
+[![Скачивания APK](docs/release-downloads.svg)](https://github.com/mitiya/litedrop-android/releases)
+
 Android-клиент для обмена файлами и папками с [LiteDrop для компьютеров](https://github.com/mitiya/litedrop). Совместим с [LiteDrop 0.6.21](https://github.com/mitiya/litedrop/releases/tag/v0.6.21) для Windows, Linux и macOS.
 
 ## Установка
