@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_prompt">カメラを LiteDrop のQRコードに向けてください</string>
+    <string name="share_prompt">LiteDrop コードを共有</string>
+    <string name="unnamed_file">ファイル</string>
+    <string name="stopping_transfer">停止中…</string>
+    <string name="preparing_transfer">転送を準備中</string>
+    <string name="waiting_recipient">受信側を待機中</string>
+    <string name="transferring_file">ファイルを転送中</string>
+    <string name="verifying_data">データを検証中</string>
+    <string name="saving_file">ファイルを保存中</string>
+    <string name="transfer_channel">LiteDrop の転送</string>
+    <string name="stop_transfer">停止</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_prompt">카메라로 LiteDrop QR 코드를 비추세요</string>
+    <string name="share_prompt">LiteDrop 코드 공유</string>
+    <string name="unnamed_file">파일</string>
+    <string name="stopping_transfer">중지 중…</string>
+    <string name="preparing_transfer">전송 준비 중</string>
+    <string name="waiting_recipient">받는 사람을 기다리는 중</string>
+    <string name="transferring_file">파일 전송 중</string>
+    <string name="verifying_data">데이터 확인 중</string>
+    <string name="saving_file">파일 저장 중</string>
+    <string name="transfer_channel">LiteDrop 전송</string>
+    <string name="stop_transfer">중지</string>
+</resources>

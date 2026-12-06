@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_prompt">Aponte a câmera para o código QR do LiteDrop</string>
+    <string name="share_prompt">Compartilhar código do LiteDrop</string>
+    <string name="unnamed_file">Arquivo</string>
+    <string name="stopping_transfer">Interrompendo…</string>
+    <string name="preparing_transfer">Preparando a transferência</string>
+    <string name="waiting_recipient">Aguardando destinatário</string>
+    <string name="transferring_file">Transferindo arquivo</string>
+    <string name="verifying_data">Verificando dados</string>
+    <string name="saving_file">Salvando arquivo</string>
+    <string name="transfer_channel">Transferências do LiteDrop</string>
+    <string name="stop_transfer">Parar</string>
+</resources>

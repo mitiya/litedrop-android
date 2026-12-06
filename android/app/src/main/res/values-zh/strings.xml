@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_prompt">将相机对准 LiteDrop 二维码</string>
+    <string name="share_prompt">分享 LiteDrop 传输码</string>
+    <string name="unnamed_file">文件</string>
+    <string name="stopping_transfer">正在停止…</string>
+    <string name="preparing_transfer">正在准备传输</string>
+    <string name="waiting_recipient">等待接收方</string>
+    <string name="transferring_file">正在传输文件</string>
+    <string name="verifying_data">正在验证数据</string>
+    <string name="saving_file">正在保存文件</string>
+    <string name="transfer_channel">LiteDrop 传输</string>
+    <string name="stop_transfer">停止</string>
+</resources>
