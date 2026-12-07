@@ -31,7 +31,7 @@ jobs:
             --jq '[.[] | select(.draft == false) | .assets[] | select(.state == "uploaded" and (.name | test("\\.apk$"; "i"))) | .download_count] | add // 0' \
             | awk '{ total += $1 } END { printf "%.0f\n", total }')
 
-          label='Скачивания APK'
+          label='APK downloads'
           label_width=130
           count_width=$((28 + 7 * ${#downloads}))
           width=$((label_width + count_width))
