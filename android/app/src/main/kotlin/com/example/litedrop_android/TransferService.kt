@@ -27,9 +27,14 @@ import java.util.concurrent.CancellationException
 
 internal data class ReceivedDocument(val path: String, val name: String, val directory: Boolean, val size: Long)
 
+internal class SharedSelection(val files: List<SelectedDocument>, val info: Map<String, Any>)
+
 internal sealed class Work(val kind: String, val name: String, val size: Long) {
     class Receive(val token: String, name: String, val directory: Boolean, size: Long, val mode: String) : Work("receive", name, size)
-    class Send(val selection: SelectedDocument, val relay: String) : Work("send", selection.name, selection.size)
+    class Send(val files: List<SelectedDocument>, val relay: String) : Work("send",
+        if (files.size == 1) files.first().name else "LiteDrop (${files.size})",
+        if (files.size == 1) files.first().size else files.sumOf { it.size.coerceAtLeast(0) },
+    )
     class Save(val document: ReceivedDocument, val target: Uri) : Work("save", document.name, document.size)
 
     @Volatile var canceled = false
@@ -58,7 +63,9 @@ internal object TransferStore {
         private set
     var received: ReceivedDocument? = null
     var savedUri: Uri? = null
+    var shared: SharedSelection? = null
     var sink: EventChannel.EventSink? = null
+    private var discard = false
     private var state: Map<String, Any> = mapOf("phase" to "idle")
 
     fun current(): Map<String, Any> = state
@@ -101,8 +108,26 @@ internal object TransferStore {
     fun finish(item: Work, result: Map<String, Any>) {
         if (work == item) {
             work = null
-            update(result)
+            if (discard) {
+                discard = false
+                update(mapOf("phase" to "idle"))
+            } else {
+                update(result)
+            }
         }
+    }
+
+    // A new selection from another app replaces a waiting or finished share, not an active transfer.
+    fun dismissForShare(): Boolean {
+        val item = work ?: return true
+        if (item !is Work.Send) return false
+        val phase = state["phase"]
+        val done = (state["done"] as? Number)?.toLong() ?: 0
+        val total = (state["total"] as? Number)?.toLong() ?: 0
+        if (phase != "sharing" && !(phase == "sending" && total > 0 && done >= total)) return false
+        discard = true
+        item.cancel()
+        return true
     }
 
     fun clear() {
@@ -208,8 +233,9 @@ class TransferService : Service() {
     }
 
     private fun send(item: Work.Send) {
-        val selection = item.selection
-        if (!selection.directory) {
+        val files = item.files
+        if (files.size == 1 && !files.first().directory) {
+            val selection = files.first()
             val readDescriptor = try {
                 contentResolver.openFileDescriptor(selection.uri, "r")
             } catch (_: FileNotFoundException) {
@@ -237,9 +263,13 @@ class TransferService : Service() {
         if (!stage.mkdir()) throw AppFailure("prepareSendFailed")
         try {
             val payload = File(stage, "payload")
-            documents.stage(selection, payload, item::check, progress(item, "preparing"))
+            if (files.size == 1) {
+                documents.stage(files.first(), payload, item::check, progress(item, "preparing"))
+            } else {
+                documents.share(files, payload, item::check, progress(item, "preparing"))
+            }
             item.check()
-            item.native().send(payload.absolutePath, selection.name, localHosts(), item.relay) { message ->
+            item.native().send(payload.absolutePath, item.name, localHosts(), item.relay) { message ->
                 report(item, event(message))
             }
         } finally {

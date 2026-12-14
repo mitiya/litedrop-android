@@ -11,4 +11,5 @@
     <string name="saving_file">ファイルを保存中</string>
     <string name="transfer_channel">LiteDrop の転送</string>
     <string name="stop_transfer">停止</string>
+    <string name="file_access_needed">他のアプリから共有されたファイルをLiteDropで送信するには、すべてのファイルへのアクセスを許可してください</string>
 </resources>

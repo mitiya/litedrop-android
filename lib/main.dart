@@ -97,6 +97,7 @@ class TransferHome extends StatefulWidget {
 class _TransferHomeState extends State<TransferHome> {
   static const _actions = MethodChannel('litedrop/actions');
   static const _events = EventChannel('litedrop/state');
+  static const _ui = MethodChannel('litedrop/ui');
   final _code = TextEditingController();
   final _relay = TextEditingController();
   late final StreamSubscription<dynamic> _subscription;
@@ -145,11 +146,29 @@ class _TransferHomeState extends State<TransferHome> {
         }
       },
     );
+    _ui.setMethodCallHandler((call) async {
+      if (call.method == 'share') _applyShared(call.arguments);
+    });
+    unawaited(
+      _actions
+          .invokeMethod<Map<Object?, Object?>>('getShared')
+          .then(_applyShared),
+    );
+  }
+
+  // Files shared from another app, like Total Commander's "Send" menu.
+  void _applyShared(Object? share) {
+    if (share is! Map || !mounted) return;
+    setState(() {
+      _source = Map<String, dynamic>.from(share);
+      _sending = true;
+    });
   }
 
   @override
   void dispose() {
     unawaited(_subscription.cancel());
+    _ui.setMethodCallHandler(null);
     _code.dispose();
     _relay.dispose();
     super.dispose();
@@ -359,6 +378,14 @@ class _TransferHomeState extends State<TransferHome> {
                         value: 'reverse',
                         child: Text(_strings.reverseConnection),
                       ),
+                      const DropdownMenuItem(
+                        value: 'ice',
+                        child: Text('ICE/KCP'),
+                      ),
+                      const DropdownMenuItem(
+                        value: 'punch',
+                        child: Text('TCP punch'),
+                      ),
                       DropdownMenuItem(
                         value: 'syncthing',
                         child: Text(_strings.syncthingRelay),
@@ -449,6 +476,7 @@ class _TransferHomeState extends State<TransferHome> {
   Widget _sendPane() {
     final source = _source;
     final size = source?['size'] as num? ?? -1;
+    final sharedFiles = (source?['files'] as List?)?.cast<String>() ?? const <String>[];
     final pickerStyle = FilledButton.styleFrom(
       backgroundColor: _softMint,
       foregroundColor: _graphite,
@@ -466,6 +494,21 @@ class _TransferHomeState extends State<TransferHome> {
           name: source?['name'] as String? ?? _strings.selectSource,
           size: size < 0 ? null : _formatBytes(size),
         ),
+        if (sharedFiles.length > 1) ...[
+          const SizedBox(height: 8),
+          for (final name in sharedFiles.take(4))
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (sharedFiles.length > 4)
+            Text(
+              '+${sharedFiles.length - 4}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
         const SizedBox(height: 18),
         Row(
           children: [
@@ -524,6 +567,8 @@ class _TransferHomeState extends State<TransferHome> {
     final route = switch (_status['route']) {
       'direct' => strings.directConnection,
       'reverse' => strings.reverseConnection,
+      'ice' => 'ICE/KCP',
+      'punch' => 'TCP punch',
       'syncthing' => strings.syncthingRelay,
       'litedrop' => strings.liteDropRelay,
       _ => null,
@@ -599,6 +644,8 @@ class _TransferHomeState extends State<TransferHome> {
                 ),
               if (route != null && _active && !stopping) Text(route),
               if (kind == 'send' &&
+                  _status['route'] != 'ice' &&
+                  _status['route'] != 'punch' &&
                   reverseStatus != null &&
                   _active &&
                   !stopping)

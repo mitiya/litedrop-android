@@ -21,6 +21,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 	qrcode "github.com/skip2/go-qrcode"
+	"github.com/xtaci/smux"
 )
 
 type sendSource struct {
@@ -216,9 +217,38 @@ func runSender(ctx context.Context, source *sendSource, hosts, relay string, obs
 	}
 	responses := nostrSubscribeResponses(servingCtx, defaultNostrRelays, nostrKey, key)
 	workers.Go(func() {
+		seen := make(map[string]bool)
+		peers := make(chan struct{}, 4)
+		answer := func(signal reverseSignal) {
+			// A receiver uses a fresh key per attempt. Relays replay the same offer.
+			if seen[signal.author] || signal.createdAt < time.Now().Unix()-60 ||
+				signal.ICE.User == "" || signal.ICE.Password == "" || len(signal.ICE.Candidates) > 64 {
+				return
+			}
+			select {
+			case peers <- struct{}{}:
+				seen[signal.author] = true
+			default:
+				return
+			}
+			workers.Go(func() {
+				defer func() { <-peers }()
+				runPeer(servingCtx, nostrKey, signal.author, key, signal.ICE, "auto", func(route string, mux *smux.Session) {
+					stop := context.AfterFunc(servingCtx, func() { mux.Close() })
+					defer stop()
+					for {
+						stream, err := mux.AcceptStream()
+						if err != nil {
+							return
+						}
+						startWorker(stream, route)
+					}
+				})
+			})
+		}
 		acceptReverse(servingCtx, responses,
 			func(ctx context.Context, conn net.Conn) bool { return serve(ctx, conn, "reverse", false) },
-			func(status string) { emit(observer, event{ReverseStatus: status}) })
+			func(status string) { emit(observer, event{ReverseStatus: status}) }, answer)
 	})
 	workers.Go(func() {
 		_ = nostrPublishAddrs(servingCtx, nostrKey, key, addresses, sess.Relay, sess.STDeviceID, sess.STRelays, false)

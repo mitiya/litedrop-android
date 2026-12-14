@@ -90,6 +90,8 @@ val buildMobileAar by tasks.registering(Exec::class) {
     environment("CGO_LDFLAGS", "-O2 -g")
     commandLine(
         gomobile.absolutePath, "bind", "-target=android/arm,android/arm64,android/amd64",
+        // Pion uses anet to enumerate Android interfaces; anet links net.zoneCache.
+        "-ldflags=-checklinkname=0",
         "-androidapi", "24", "-javapkg", "com.example.litedrop_android",
         "-o", mobileAar.absolutePath, ".",
     )

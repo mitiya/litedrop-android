@@ -6,6 +6,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
 import com.example.litedrop_android.mobile.Mobile
 import com.journeyapps.barcodescanner.ScanOptions
 import io.flutter.embedding.android.FlutterActivity
@@ -17,6 +21,8 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var selected: SelectedDocument? = null
+    private var uiChannel: MethodChannel? = null
+    private var waitingFiles: List<Uri>? = null
     private var notified = false
     private val documents by lazy { Documents(this) }
 
@@ -34,10 +40,19 @@ class MainActivity : FlutterActivity() {
                 TransferStore.sink = null
             }
         })
+        uiChannel = MethodChannel(messenger, "litedrop/ui")
+        sharedIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        sharedIntent(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         TransferStore.sink = null
+        uiChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -61,10 +76,11 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "send" -> {
-                    val source = selected ?: throw AppFailure("chooseSourceFirst")
-                    start(Work.Send(source, call.argument<String>("relay")?.trim().orEmpty()))
+                    val files = TransferStore.shared?.files ?: selected?.let { listOf(it) } ?: throw AppFailure("chooseSourceFirst")
+                    start(Work.Send(files, call.argument<String>("relay")?.trim().orEmpty()))
                     result.success(null)
                 }
+                "getShared" -> result.success(TransferStore.shared?.info)
                 "save" -> {
                     val file = TransferStore.received ?: throw AppFailure("receiveFirst")
                     val picker = if (file.directory) treePicker() else documentPicker(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -108,6 +124,76 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Files shared from other apps, like Total Commander's "Send" menu.
+    private fun sharedIntent(intent: Intent?) {
+        val uris = sharedUris(intent)
+        if (uris.isEmpty()) return
+        if (uris.any { it.scheme == "file" } && !canReadLocalFiles()) {
+            waitingFiles = uris
+            if (Build.VERSION.SDK_INT >= 30) {
+                val settings = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+                try {
+                    startActivityForResult(settings, fileAccessCode)
+                } catch (_: Exception) {
+                    waitingFiles = null
+                }
+            } else {
+                requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), fileAccessCode)
+            }
+            return
+        }
+        publishShared(uris)
+    }
+
+    private fun sharedUris(intent: Intent?): List<Uri> {
+        val action = intent?.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return emptyList()
+        val extra = intent?.extras?.get(Intent.EXTRA_STREAM)
+        val direct = when (extra) {
+            is Uri -> listOf(extra)
+            is ArrayList<*> -> extra.filterIsInstance<Uri>()
+            is Array<*> -> extra.filterIsInstance<Uri>()
+            else -> emptyList()
+        }
+        if (direct.isNotEmpty()) return direct
+        val clip = intent?.clipData
+        if (clip != null) return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        return listOfNotNull(intent?.data)
+    }
+
+    private fun canReadLocalFiles(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun publishShared(uris: List<Uri>) {
+        try {
+            val files = uris.map { documents.describe(it, false) }
+            val total = if (files.any { it.size < 0 }) -1L else files.sumOf { it.size }
+            val info = mapOf<String, Any>(
+                "name" to if (files.size == 1) files.first().name else "LiteDrop (${files.size})",
+                "size" to total,
+                "directory" to (files.size > 1),
+                "files" to files.map { it.name },
+            )
+            TransferStore.dismissForShare()
+            TransferStore.shared = SharedSelection(files, info)
+            uiChannel?.invokeMethod("share", info)
+        } catch (error: Exception) {
+            // A share from another app must never break the activity start.
+            Log.w("LiteDrop", "share", error)
+        }
+    }
+
+    private fun shareAfterAccess() {
+        val waiting = waitingFiles ?: return
+        waitingFiles = null
+        if (canReadLocalFiles()) {
+            publishShared(waiting)
+        } else {
+            Toast.makeText(this, R.string.file_access_needed, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun inspect(token: String, result: MethodChannel.Result) {
         Thread({
             val operation = Mobile.newOperation()
@@ -137,6 +223,10 @@ class MainActivity : FlutterActivity() {
     @Deprecated("FlutterActivity receives picker results through Activity.onActivityResult")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == fileAccessCode) {
+            shareAfterAccess()
+            return
+        }
         if (requestCode !in scanCode..saveCode) return
         val result = pending ?: return
         pending = null
@@ -158,6 +248,7 @@ class MainActivity : FlutterActivity() {
                             val info = documents.describe(uri, requestCode == directoryCode)
                             runOnUiThread {
                                 selected = info
+                                TransferStore.shared = null
                                 result.success(mapOf("name" to info.name, "directory" to info.directory, "size" to info.size))
                             }
                         } catch (error: Exception) {
@@ -177,6 +268,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == fileAccessCode) shareAfterAccess()
+    }
+
     private fun start(work: Work) {
         TransferStore.start(this, work)
         if (Build.VERSION.SDK_INT >= 33 && !notified &&
@@ -193,5 +289,6 @@ class MainActivity : FlutterActivity() {
         private const val fileCode = 502
         private const val directoryCode = 503
         private const val saveCode = 504
+        private const val fileAccessCode = 505
     }
 }

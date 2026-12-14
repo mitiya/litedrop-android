@@ -11,4 +11,5 @@
     <string name="saving_file">正在保存文件</string>
     <string name="transfer_channel">LiteDrop 传输</string>
     <string name="stop_transfer">停止</string>
+    <string name="file_access_needed">允许访问所有文件，以便 LiteDrop 发送从其他应用分享的文件</string>
 </resources>

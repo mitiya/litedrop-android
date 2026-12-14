@@ -42,11 +42,19 @@ func init() {
 
 // nostrSignalMsg is the encrypted content of a Nostr signaling event.
 type nostrSignalMsg struct {
-	Addrs      []string `json:"addrs,omitempty"`
-	Relay      string   `json:"relay,omitempty"`
-	STDeviceID string   `json:"st_id,omitempty"`
-	STRelays   []string `json:"st_relays,omitempty"`
-	Phase      string   `json:"phase,omitempty"`
+	ICE        *iceSignal `json:"ice,omitempty"`
+	Addrs      []string   `json:"addrs,omitempty"`
+	Relay      string     `json:"relay,omitempty"`
+	STDeviceID string     `json:"st_id,omitempty"`
+	STRelays   []string   `json:"st_relays,omitempty"`
+	Phase      string     `json:"phase,omitempty"`
+}
+
+type iceSignal struct {
+	TCP        string `json:"tcp,omitempty"`
+	User       string
+	Password   string
+	Candidates []string
 }
 
 type nostrShortTokenMsg struct {
@@ -211,13 +219,21 @@ func nostrFetchAddrs(ctx context.Context, senderPubKey string, sessionKey []byte
 // nostrPublishResponse publishes receiver's listen addresses as a response event.
 func nostrPublishResponse(ctx context.Context, sk string, senderPubKey string, sessionKey []byte, addrs []string, phase string, debug bool) error {
 	msg := nostrSignalMsg{Addrs: addrs, Phase: strings.TrimSpace(phase)}
+	return publishSignal(ctx, sk, senderPubKey, sessionKey, msg, debug)
+}
+
+func publishSignal(ctx context.Context, sk, senderPubKey string, sessionKey []byte, msg nostrSignalMsg, debug bool) error {
 	data, _ := json.Marshal(msg)
 	content, err := nostrEncrypt(sessionKey, data)
 	if err != nil {
 		return err
 	}
 
-	tag := sessionTag(sessionKey)
+	tag := sessionTag(sessionKey) + "-resp"
+	if msg.ICE != nil {
+		// Addressable ICE events must not replace reverse TCP announcements.
+		tag = sessionTag(sessionKey) + "-ice-" + senderPubKey
+	}
 	pk, _ := nostr.GetPublicKey(sk)
 	expiration := fmt.Sprintf("%d", time.Now().Add(1*time.Hour).Unix())
 
@@ -226,7 +242,7 @@ func nostrPublishResponse(ctx context.Context, sk string, senderPubKey string, s
 		CreatedAt: nostr.Now(),
 		Kind:      nostrEventKind,
 		Tags: nostr.Tags{
-			nostr.Tag{"d", tag + "-resp"},
+			nostr.Tag{"d", tag},
 			nostr.Tag{"p", senderPubKey},
 			nostr.Tag{"expiration", expiration},
 		},
@@ -248,7 +264,7 @@ func nostrSubscribeResponses(ctx context.Context, relays []string, sk string, se
 	pk, _ := nostr.GetPublicKey(sk)
 	filter := nostr.Filter{
 		Kinds: []int{nostrEventKind},
-		Tags:  nostr.TagMap{"d": {tag + "-resp"}, "p": {pk}},
+		Tags:  nostr.TagMap{"d": {tag + "-resp", tag + "-ice-" + pk}, "p": {pk}},
 	}
 	var workers sync.WaitGroup
 	for _, url := range relays {

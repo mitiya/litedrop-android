@@ -2,11 +2,15 @@
 
 [![APK downloads](docs/release-downloads.svg)](https://github.com/mitiya/litedrop-android/releases)
 
-An Android client for transferring files and folders with [LiteDrop for desktop](https://github.com/mitiya/litedrop). Compatible with [LiteDrop 0.6.21](https://github.com/mitiya/litedrop/releases/tag/v0.6.21) on Windows, Linux, and macOS.
+Transfer files and folders between Android phones or with [LiteDrop for desktop](https://github.com/mitiya/litedrop). The new direct routes use the LiteDrop 0.7.2 protocol. Older 0.6.21 peers can still use TCP and relays.
 
 ## Installation
 
 Download the universal APK from the [latest release](https://github.com/mitiya/litedrop-android/releases/latest). It requires Android 7.0 or later and supports 32-bit ARM, 64-bit ARM, and x86-64.
+
+## Transferring between phones
+
+Start sharing on one phone and scan its QR code on the other. In **Automatic** mode, LiteDrop tries direct TCP, reverse TCP, ICE/KCP and TCP punch in parallel for up to 30 seconds before trying available relays. The transfer screen shows the route in use. To test a single route, select it under **Connection method** before receiving. Manual modes do not fall back to relays.
 
 ## Transferring files between Android and a computer
 
@@ -14,6 +18,7 @@ Download the universal APK from the [latest release](https://github.com/mitiya/l
 
 - To receive a file on your phone, run `litedrop -send photo.jpg` on your computer. In the app, tap **Scan QR code** and point the camera at the code under `short token qr:`. You can also paste the short or long token from the terminal. Tap **Receive file**. Once LiteDrop verifies the SHA-256 checksum, tap **Save as…** and choose where to save the file.
 - To send to a computer, open **Send**, choose a file or folder, and tap **Start sharing**. Run `litedrop -recv <code>` on the computer. Keep sharing until the transfer finishes. The long token is available as soon as the session is ready.
+- You can also share files straight from a file manager like Total Commander. Select one or more files, tap **Send** or **Share**, and choose LiteDrop. Several files arrive as one folder.
 - When you scan a code under `web link qr:` or `upload link qr:`, the app asks whether to open it in your browser. If LiteDrop cannot find the short token via Nostr, use the long token. A direct connection over the local network with a long token works without Nostr.
 
 ![Receiving a file on Android by pasting a LiteDrop code manually](docs/litedrop-quick-start.gif)
@@ -37,5 +42,5 @@ LiteDrop supports Russian, English, Spanish, German, French, Italian, Portuguese
 
 ## Documentation
 
-- [Compatibility with LiteDrop 0.6.21](docs/protocol.md) (in Russian)
+- [Protocol compatibility](docs/protocol.md) (in Russian)
 - [Android client implementation plan](docs/implementation-plan.md) (in Russian)

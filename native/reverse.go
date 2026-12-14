@@ -28,7 +28,7 @@ type reversePeer struct {
 
 // Reverse signals describe the listening socket on the receiver, even though
 // the sender opens the TCP connection. The receiver still sends AUTH and salt.
-func acceptReverse(ctx context.Context, signals <-chan reverseSignal, serve func(context.Context, net.Conn) bool, report func(string)) {
+func acceptReverse(ctx context.Context, signals <-chan reverseSignal, serve func(context.Context, net.Conn) bool, report func(string), offer func(reverseSignal)) {
 	type update struct {
 		author string
 		job    *reverseJob
@@ -61,6 +61,12 @@ func acceptReverse(ctx context.Context, signals <-chan reverseSignal, serve func
 		case signal, open := <-signals:
 			if !open {
 				return
+			}
+			if signal.ICE != nil {
+				if signal.Phase == "ice_offer" {
+					offer(signal)
+				}
+				continue
 			}
 			if signal.Phase != "reverse_addrs" && signal.Phase != "switch_relay" && signal.Phase != "direct_ok" {
 				continue

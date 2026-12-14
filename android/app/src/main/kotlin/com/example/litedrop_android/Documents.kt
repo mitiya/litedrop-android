@@ -14,6 +14,11 @@ internal data class SelectedDocument(val uri: Uri, val name: String, val directo
 internal class Documents(private val context: Context) {
     private val resolver = context.contentResolver
     fun describe(uri: Uri, directory: Boolean): SelectedDocument {
+        if (!directory && uri.scheme == "file") {
+            val local = File(uri.path ?: throw AppFailure("documentReadFailed"))
+            if (!local.isFile) throw AppFailure("documentReadFailed")
+            return SelectedDocument(uri, local.name, false, local.length())
+        }
         val document = if (directory) root(uri) else uri
         val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         resolver.query(document, columns, null, null, null)?.use { cursor ->
@@ -32,6 +37,23 @@ internal class Documents(private val context: Context) {
         } else {
             copyToFile(selection.uri, target, check, progress)
         }
+    }
+
+    // stage copies a share of several files into one payload folder, like a directory.
+    fun share(files: List<SelectedDocument>, target: File, check: () -> Unit, progress: (Long) -> Unit) {
+        if (!target.mkdir()) throw AppFailure("prepareSendFailed")
+        for (file in files) copyToFile(file.uri, unique(target, file.name), check, progress)
+    }
+
+    private fun unique(dir: File, name: String): File {
+        val stem = name.substringBeforeLast('.', name)
+        val extension = if (name.contains('.')) ".${name.substringAfterLast('.')}" else ""
+        var target = File(dir, name)
+        var index = 1
+        while (target.exists()) {
+            target = File(dir, "$stem (${index++})$extension")
+        }
+        return target
     }
 
     private fun stageTree(tree: Uri, parent: Uri, local: File, check: () -> Unit, progress: (Long) -> Unit) {

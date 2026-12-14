@@ -42,8 +42,7 @@ func (op *Operation) Receive(token, root, hosts, mode string, observer Observer)
 			return resultPath, nil
 		}
 	}
-	r := newReceiver(op.ctx, sess, canonical, key, hosts, observer)
-	routes := []string{"direct", "reverse", "litedrop", "syncthing"}
+	routes := []string{"auto", "litedrop", "syncthing"}
 	if mode != "" && mode != "auto" {
 		routes = []string{mode}
 	}
@@ -57,16 +56,23 @@ func (op *Operation) Receive(token, root, hosts, mode string, observer Observer)
 			case <-time.After(time.Second):
 			}
 		}
+		r := newReceiver(op.ctx, sess, canonical, key, hosts, observer)
 		refreshed := false
 		for _, route := range routes {
 			if err := op.ctx.Err(); err != nil {
 				return "", err
 			}
-			if route != "direct" && !refreshed {
+			if (route == "litedrop" || route == "syncthing") && !refreshed {
 				r.refresh()
 				refreshed = true
 			}
-			stream, err := r.open(route)
+			var stream *transferStream
+			var err error
+			if route == "auto" || route == "ice" || route == "punch" {
+				stream, route, err = r.connectPeer(route)
+			} else {
+				stream, err = r.open(route)
+			}
 			if err != nil {
 				if lastErr == nil {
 					lastErr = appError("connectionFailed")

@@ -33,6 +33,7 @@ void main() {
   ) async {
     messenger.setMockMethodCallHandler(actions, (call) async {
       if (call.method == 'scan') return '80682-7M176-T4B73-98610';
+      if (call.method == 'getShared') return null;
       expect(call.method, 'inspect');
       expect(call.arguments['token'], '80682-7M176-T4B73-98610');
       return {
@@ -55,6 +56,7 @@ void main() {
     (tester) async {
       final calls = <String>[];
       messenger.setMockMethodCallHandler(actions, (call) async {
+        if (call.method == 'getShared') return null;
         calls.add(call.method);
         return call.method == 'scan' ? 'http://192.0.2.1:8080/EXAMPLE/' : null;
       });
@@ -79,6 +81,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final calls = <String>[];
     messenger.setMockMethodCallHandler(actions, (call) async {
+      if (call.method == 'getShared') return null;
       calls.add(call.method);
       return switch (call.method) {
         'pickFile' => {
@@ -165,6 +168,7 @@ void main() {
   ) async {
     final calls = <String>[];
     messenger.setMockMethodCallHandler(actions, (call) async {
+      if (call.method == 'getShared') return null;
       calls.add(call.method);
       return null;
     });
@@ -202,5 +206,33 @@ void main() {
     await state('canceled');
     expect(find.text('Раздача остановлена'), findsOneWidget);
     expect(find.text('К началу'), findsOneWidget);
+  });
+
+  testWidgets('A share intent preloads the send tab with the file list', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(actions, (call) async {
+      calls.add(call.method);
+      return switch (call.method) {
+        'getShared' => {
+          'name': 'Отчёт.pdf',
+          'size': 2048,
+          'directory': false,
+          'files': ['Отчёт.pdf'],
+        },
+        'send' => null,
+        _ => throw StateError('Unexpected method: ${call.method}'),
+      };
+    });
+
+    await tester.pumpWidget(const LiteDropApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Отчёт.pdf'), findsOneWidget);
+    expect(find.text('2,0 КиБ'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Начать раздачу'));
+    await tester.pumpAndSettle();
+    expect(calls, contains('send'));
   });
 }

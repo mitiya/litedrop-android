@@ -11,4 +11,5 @@
     <string name="saving_file">Saving file</string>
     <string name="transfer_channel">LiteDrop transfers</string>
     <string name="stop_transfer">Stop</string>
+    <string name="file_access_needed">Allow all files access so LiteDrop can send files shared from other apps</string>
 </resources>

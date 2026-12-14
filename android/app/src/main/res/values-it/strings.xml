@@ -11,4 +11,5 @@
     <string name="saving_file">Salvataggio del file</string>
     <string name="transfer_channel">Trasferimenti LiteDrop</string>
     <string name="stop_transfer">Interrompi</string>
+    <string name="file_access_needed">Consenti l\'accesso a tutti i file affinché LiteDrop possa inviare i file condivisi da altre app</string>
 </resources>

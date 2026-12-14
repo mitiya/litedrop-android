@@ -11,17 +11,23 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/xtaci/smux"
 )
 
 type transferStream struct {
 	net.Conn
 	lines *bufio.Reader
 	stop  func() bool
+	mux   *smux.Session
 }
 
 func (s *transferStream) Close() error {
 	s.stop()
-	return s.Conn.Close()
+	err := s.Conn.Close()
+	if s.mux != nil {
+		s.mux.Close()
+	}
+	return err
 }
 
 func finishStream(s *transferStream) {
@@ -69,13 +75,78 @@ func (r *receiver) refresh() {
 	}
 }
 
+// Race authenticated probes, not raw sockets. A winning mux outlives the probe deadline.
+func (r receiver) connectPeer(mode string) (*transferStream, string, error) {
+	emit(r.observer, event{Phase: "connecting", Route: mode})
+	ctx, cancel := context.WithTimeout(r.ctx, 30*time.Second)
+	defer cancel()
+	type result struct {
+		stream *transferStream
+		route  string
+	}
+	ready := make(chan result)
+	done := make(chan struct{}, 3)
+	pending := 0
+	submit := func(route string, stream *transferStream) {
+		select {
+		case ready <- result{stream, route}:
+		case <-ctx.Done():
+			stream.Close()
+		}
+	}
+	if mode == "auto" {
+		for route, dial := range map[string]func(context.Context) (*transferStream, error){"direct": r.direct, "reverse": r.reverse} {
+			pending++
+			go func() {
+				if s, err := dial(ctx); err == nil {
+					submit(route, s)
+				}
+				done <- struct{}{}
+			}()
+		}
+	}
+	if r.control != "" {
+		pending++
+		go func() {
+			runPeer(ctx, r.control, r.sess.NostrPubKey, r.key, nil, mode, func(route string, mux *smux.Session) {
+				conn, err := mux.OpenStream()
+				if err != nil {
+					return
+				}
+				stream, err := r.handshake(ctx, conn, bufio.NewReader(conn))
+				if err != nil {
+					return
+				}
+				stream.mux = mux
+				submit(route, stream)
+				select {
+				case <-mux.CloseChan():
+				case <-r.ctx.Done():
+				}
+			})
+			done <- struct{}{}
+		}()
+	}
+	for pending > 0 {
+		select {
+		case win := <-ready:
+			return win.stream, win.route, nil
+		case <-done:
+			pending--
+		case <-ctx.Done():
+			return nil, mode, ctx.Err()
+		}
+	}
+	return nil, mode, appError("connectionFailed")
+}
+
 func (r *receiver) open(route string) (*transferStream, error) {
 	emit(r.observer, event{Phase: "connecting", Route: route})
 	switch route {
 	case "direct":
-		return r.direct()
+		return r.direct(r.ctx)
 	case "reverse":
-		return r.reverse()
+		return r.reverse(r.ctx)
 	case "litedrop":
 		return r.builtinRelay()
 	case "syncthing":
@@ -93,10 +164,10 @@ func (r *receiver) open(route string) (*transferStream, error) {
 	return nil, errors.New("неизвестный режим подключения")
 }
 
-func (r *receiver) direct() (*transferStream, error) {
+func (r *receiver) direct(parent context.Context) (*transferStream, error) {
 	addresses := append([]string{r.sess.Addr}, r.sess.AltAddrs...)
 	seen := make(map[string]bool)
-	ctx, cancel := context.WithTimeout(r.ctx, 7*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 7*time.Second)
 	defer cancel()
 	results := make(chan *transferStream)
 	count := 0
@@ -134,11 +205,11 @@ func (r *receiver) direct() (*transferStream, error) {
 	return nil, errors.New("нет доступного прямого адреса")
 }
 
-func (r *receiver) reverse() (*transferStream, error) {
+func (r *receiver) reverse(parent context.Context) (*transferStream, error) {
 	if r.control == "" {
 		return nil, errors.New("отправитель не указал параметры Nostr")
 	}
-	ctx, cancel := context.WithTimeout(r.ctx, 18*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 18*time.Second)
 	defer cancel()
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", ":0")
 	if err != nil {
@@ -231,7 +302,7 @@ func (r *receiver) authenticate(conn net.Conn, reader *bufio.Reader) (*transferS
 	if err != nil {
 		return nil, err
 	}
-	return &transferStream{secure, bufio.NewReader(secure), context.AfterFunc(r.ctx, func() { _ = conn.Close() })}, nil
+	return &transferStream{Conn: secure, lines: bufio.NewReader(secure), stop: context.AfterFunc(r.ctx, func() { _ = conn.Close() })}, nil
 }
 
 func (s *transferStream) requestRange(offset, length int64) error {

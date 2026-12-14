@@ -58,7 +58,7 @@ func TestReverseRetriesAndSuppliesDesktopWorkers(t *testing.T) {
 		defer close(done)
 		acceptReverse(ctx, signals, func(ctx context.Context, conn net.Conn) bool {
 			return serveSender(ctx, conn, source, authLine(token), key, false, func(int64) {})
-		}, func(status string) { statuses <- status })
+		}, func(status string) { statuses <- status }, nil)
 	}()
 	signals <- reverseSignal{author: "desktop", id: "addresses", createdAt: 1,
 		nostrSignalMsg: nostrSignalMsg{Phase: "reverse_addrs", Addrs: []string{listener.Addr().String()}},

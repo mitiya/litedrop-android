@@ -39,7 +39,7 @@ func TestReceiveResumesVerifiedRanges(t *testing.T) {
 	defer second.Cancel()
 	foundCheckpoint := false
 	firstProgress := true
-	path, err := second.Receive(token, root, "", "direct", testObserver(func(message string) {
+	path, err := second.Receive(token, root, "", "auto", testObserver(func(message string) {
 		if firstProgress && bytes.Contains([]byte(message), []byte(`"phase":"receiving"`)) {
 			firstProgress = false
 			foundCheckpoint = bytes.Contains([]byte(message), []byte(`"done":2097152`))
